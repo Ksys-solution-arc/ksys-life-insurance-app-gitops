@@ -1,0 +1,39 @@
+# dev settings for charts/ksys-app (Argo CD Application ksys-app in the dev cluster).
+#
+# Replace the REPLACE_... values once, from the infrastructure repository's Terraform outputs:
+#   cd environments/dev && terraform output
+# Image tags: set services.<name>.image.tag to the commit SHA the app CI pushed. "latest" is only for
+# the first deployment; a 7-character commit SHA pins exactly what runs.
+
+image:
+  # ECR is in the account that runs prod; dev pulls from it
+  registry: REPLACE_ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com/ksys-life
+
+database:
+  host: REPLACE_WITH_rds_address # terraform output rds_address (dev)
+  passwordSecret: ksys-dev/app/db-password
+  init:
+    masterSecretArn: REPLACE_WITH_rds_master_secret_arn # terraform output rds_master_secret_arn (dev)
+
+services:
+  customer-service:
+    image:
+      tag: latest
+  policy-service:
+    image:
+      tag: latest
+  premium-service:
+    image:
+      tag: latest
+  payment-service:
+    image:
+      tag: latest
+  claims-service:
+    image:
+      tag: latest
+  notification-service:
+    image:
+      tag: latest
+  frontend:
+    image:
+      tag: latest

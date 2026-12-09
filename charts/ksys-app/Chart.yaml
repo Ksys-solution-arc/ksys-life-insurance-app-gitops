@@ -1,0 +1,6 @@
+apiVersion: v2
+name: ksys-app
+description: KSYS Life Insurance services and portal pages on EKS (deployed by Argo CD)
+type: application
+version: 1.0.0
+appVersion: "1.0.0"

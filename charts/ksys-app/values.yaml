@@ -1,0 +1,124 @@
+# Shared defaults for every environment. Per-environment settings and image tags live in
+# environments/<env>/values.yaml (Argo CD passes that file on top of this one).
+
+image:
+  # ECR registry and prefix, e.g. 123456789012.dkr.ecr.us-east-1.amazonaws.com/ksys-life
+  # (repositories ksys-life/<service>, created by the infrastructure repository)
+  registry: ""
+  pullPolicy: IfNotPresent # "latest" tags are always pulled
+
+serviceAccounts:
+  app: ksys-app # Pod Identity -> ksys-<env>-app (DB password secret, claims documents bucket)
+  dbMigrate: ksys-db-migrate # Pod Identity -> ksys-<env>-db-migrate (RDS master secret)
+
+database:
+  host: "" # Terraform output rds_address
+  port: 5432
+  sslmode: require # RDS accepts only encrypted connections
+  passwordSecret: "" # Secrets Manager ksys-<env>/app/db-password (synced by External Secrets)
+  # Creates the six databases and logins before each deployment (Argo CD Sync hook)
+  init:
+    enabled: true
+    masterSecretArn: "" # Terraform output rds_master_secret_arn (read only by this job)
+    awsRegion: us-east-1
+    awsCliImage: public.ecr.aws/aws-cli/aws-cli:2.43.5
+    postgresImage: postgres:18-alpine
+
+# Applied to every service unless the service sets its own value
+defaults:
+  replicas: 1
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 512Mi
+  autoscaling:
+    enabled: false
+    minReplicas: 2
+    maxReplicas: 6
+    targetCPUUtilization: 70
+  healthPath: /health
+
+# One entry per Deployment. The key is the Kubernetes Service name Kong routes to and the ECR
+# repository name (ksys-life/<key>). port = container port = Service port, except where
+# servicePort is set.
+services:
+  customer-service:
+    port: 8081
+    runAsUser: 10001
+    database:
+      style: spring
+      name: customer_db
+      user: customer_svc
+    env:
+      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75"
+    resources:
+      requests:
+        cpu: 250m
+        memory: 512Mi
+      limits:
+        memory: 1Gi
+    startupSeconds: 180 # JVM start
+
+  policy-service:
+    port: 8082
+    runAsUser: 1654 # "app" user of the .NET runtime image
+    database:
+      style: npgsql
+      name: policy_db
+      user: policy_svc
+      connectionStringEnv: ConnectionStrings__PolicyDb
+
+  premium-service:
+    port: 8083
+    runAsUser: 10001
+    database:
+      style: url
+      scheme: postgresql
+      name: premium_db
+      user: premium_svc
+    env:
+      TAX_RATE: "0.0"
+
+  payment-service:
+    port: 8084
+    runAsUser: 65532 # distroless "nonroot"
+    database:
+      style: url
+      scheme: postgres
+      name: payment_db
+      user: payment_svc
+
+  claims-service:
+    port: 8085
+    runAsUser: 1000 # "node" user of the Node.js image
+    database:
+      style: url
+      scheme: postgres
+      name: claims_db
+      user: claims_svc
+      # node-postgres treats "require" as "verify against public CAs", which rejects the RDS
+      # certificate; "no-verify" is encrypted like require in the other drivers.
+      sslmode: no-verify
+
+  notification-service:
+    port: 8086
+    runAsUser: 10001
+    database:
+      style: url
+      scheme: postgres
+      name: notification_db
+      user: notification_svc
+
+  frontend:
+    port: 8080
+    servicePort: 80 # Kong sends "/" to frontend:80
+    runAsUser: 101 # nginx user
+    healthPath: /healthz
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        memory: 128Mi

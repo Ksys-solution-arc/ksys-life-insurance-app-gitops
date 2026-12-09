@@ -1,0 +1,128 @@
+{{- if .Values.database.init.enabled }}
+{{- $init := .Values.database.init }}
+{{- $dbs := list }}
+{{- range $name, $svc := .Values.services }}
+{{- if $svc.database }}
+{{- $dbs = append $dbs (printf "%s:%s" $svc.database.name $svc.database.user) }}
+{{- end }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ksys-db-init
+  labels:
+    {{- include "ksys.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+data:
+  db-init.sh: |
+    {{- .Files.Get "files/db-init.sh" | nindent 4 }}
+---
+# Creates or updates the six databases and logins before the services start. Argo CD runs it
+# on every sync (after wave -2, before the Deployments); it is safe to repeat.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ksys-db-init
+  labels:
+    {{- include "ksys.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/sync-wave: "-1"
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ksys-db-init
+    spec:
+      serviceAccountName: {{ .Values.serviceAccounts.dbMigrate }}
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # Reads the RDS-managed master secret with the job's own Pod Identity role. Only this
+        # job can read it: External Secrets and the services cannot.
+        - name: read-master-secret
+          image: {{ $init.awsCliImage }}
+          command: ["/bin/sh", "-c"]
+          args:
+            - >-
+              aws secretsmanager get-secret-value --region "$AWS_REGION" --secret-id "$MASTER_SECRET_ARN"
+              --query SecretString --output text > /work/master.json
+          env:
+            - name: AWS_REGION
+              value: {{ $init.awsRegion | quote }}
+            - name: MASTER_SECRET_ARN
+              value: {{ required "database.init.masterSecretArn is required (Terraform output rds_master_secret_arn)" $init.masterSecretArn | quote }}
+            - name: HOME
+              value: /tmp
+          securityContext:
+            runAsUser: 1000
+            runAsGroup: 1000
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: work
+              mountPath: /work
+            - name: tmp
+              mountPath: /tmp
+      containers:
+        - name: db-init
+          image: {{ $init.postgresImage }}
+          command: ["/bin/sh", "/scripts/db-init.sh"]
+          env:
+            - name: HOME
+              value: /tmp
+            - name: PGHOST
+              value: {{ required "database.host is required" .Values.database.host | quote }}
+            - name: PGPORT
+              value: {{ .Values.database.port | quote }}
+            - name: PGSSLMODE
+              value: {{ .Values.database.sslmode | quote }}
+            - name: DATABASES
+              value: {{ join " " $dbs | quote }}
+            - name: APP_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: ksys-db
+                  key: password
+          securityContext:
+            runAsUser: 1000
+            runAsGroup: 1000
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: work
+              mountPath: /work
+              readOnly: true
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: work
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+        - name: tmp
+          emptyDir: {}
+        - name: scripts
+          configMap:
+            name: ksys-db-init
+{{- end }}

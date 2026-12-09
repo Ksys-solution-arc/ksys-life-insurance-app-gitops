@@ -1,0 +1,20 @@
+{{- range $name, $svc := .Values.services }}
+---
+# Kong (Konnect) routes to <name>.<namespace>.svc.cluster.local:<port>
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "ksys.labels" $ | nindent 4 }}
+    {{- include "ksys.selectorLabels" (dict "name" $name "root" $) | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "ksys.selectorLabels" (dict "name" $name "root" $) | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ default $svc.port $svc.servicePort }}
+      targetPort: http
+      appProtocol: http
+{{- end }}

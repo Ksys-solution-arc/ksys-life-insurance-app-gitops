@@ -1,0 +1,51 @@
+# prod settings for charts/ksys-app (Argo CD Application ksys-app in the prod cluster).
+#
+# Replace the REPLACE_... values once, from the infrastructure repository's Terraform outputs:
+#   cd environments/prod && terraform output
+# Image tags: set the commit SHA that was tested in dev. Do not use "latest".
+
+image:
+  registry: REPLACE_ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com/ksys-life
+
+database:
+  host: REPLACE_WITH_rds_address # terraform output rds_address (prod)
+  passwordSecret: ksys-prod/app/db-password
+  init:
+    masterSecretArn: REPLACE_WITH_rds_master_secret_arn # terraform output rds_master_secret_arn (prod)
+
+# At least 2 pods per service, spread over zones, scaled on CPU
+defaults:
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 6
+    targetCPUUtilization: 70
+  resources:
+    requests:
+      cpu: 200m
+      memory: 384Mi
+    limits:
+      memory: 768Mi
+
+services:
+  customer-service:
+    image:
+      tag: REPLACE_WITH_SHA # the 7-character SHA tested in dev
+  policy-service:
+    image:
+      tag: REPLACE_WITH_SHA # the 7-character SHA tested in dev
+  premium-service:
+    image:
+      tag: REPLACE_WITH_SHA # the 7-character SHA tested in dev
+  payment-service:
+    image:
+      tag: REPLACE_WITH_SHA # the 7-character SHA tested in dev
+  claims-service:
+    image:
+      tag: REPLACE_WITH_SHA # the 7-character SHA tested in dev
+  notification-service:
+    image:
+      tag: REPLACE_WITH_SHA # the 7-character SHA tested in dev
+  frontend:
+    image:
+      tag: REPLACE_WITH_SHA # the 7-character SHA tested in dev

@@ -1,0 +1,101 @@
+{{- range $name, $svc := .Values.services }}
+{{- $tag := required (printf "services.%s.image.tag is required" $name) (dig "image" "tag" "" $svc) }}
+{{- $as := default $.Values.defaults.autoscaling $svc.autoscaling }}
+{{- $health := default $.Values.defaults.healthPath $svc.healthPath }}
+{{- $sel := dict "name" $name "root" $ }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "ksys.labels" $ | nindent 4 }}
+    {{- include "ksys.selectorLabels" $sel | nindent 4 }}
+spec:
+  {{- if not $as.enabled }}
+  replicas: {{ default $.Values.defaults.replicas $svc.replicas }}
+  {{- end }}
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 25%
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      {{- include "ksys.selectorLabels" $sel | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ksys.selectorLabels" $sel | nindent 8 }}
+        app.kubernetes.io/part-of: ksys-life-insurance
+    spec:
+      serviceAccountName: {{ $.Values.serviceAccounts.app }}
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: {{ $svc.runAsUser }}
+        runAsGroup: {{ $svc.runAsUser }}
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              {{- include "ksys.selectorLabels" $sel | nindent 14 }}
+      containers:
+        - name: {{ $name }}
+          image: {{ printf "%s/%s:%s" (required "image.registry is required" $.Values.image.registry) $name $tag }}
+          imagePullPolicy: {{ if eq $tag "latest" }}Always{{ else }}{{ $.Values.image.pullPolicy }}{{ end }}
+          ports:
+            - name: http
+              containerPort: {{ $svc.port }}
+          {{- if or $svc.database $svc.env }}
+          env:
+            {{- if $svc.database }}
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: ksys-db
+                  key: password
+            {{- include "ksys.dbEnv" (dict "db" $svc.database "root" $) | nindent 12 }}
+            {{- end }}
+            {{- range $k, $v := $svc.env }}
+            - name: {{ $k }}
+              value: {{ $v | quote }}
+            {{- end }}
+          {{- end }}
+          startupProbe:
+            httpGet:
+              path: {{ $health }}
+              port: http
+            periodSeconds: 5
+            failureThreshold: {{ div (default 60 $svc.startupSeconds) 5 }}
+          readinessProbe:
+            httpGet:
+              path: {{ $health }}
+              port: http
+            periodSeconds: 10
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: {{ $health }}
+              port: http
+            periodSeconds: 20
+            failureThreshold: 3
+          resources:
+            {{- toYaml (default $.Values.defaults.resources $svc.resources) | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+{{- end }}
