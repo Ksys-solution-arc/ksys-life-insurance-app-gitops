@@ -1,15 +1,14 @@
-# Who must approve pull requests in this repository. Enforced by the ruleset on main
-# ("Require review from Code Owners"); see README > Approvals. The last matching line wins.
-# Replace the team names with your organization's teams (Organization > Teams).
+# Who must approve pull requests here. Enforced by the ruleset on main ("Require review from Code Owners").
+# The last matching line wins.
 
-# Everything else (chart, README, this file): platform team
-*                       @Ksys-solution-arc/ksys-platform
+# Everything else (chart, README): platform owner
+*                       @Yaathvik2020
 
-# dev releases: any developer of the KSYS services
-/environments/dev/      @Ksys-solution-arc/ksys-developers
+# dev releases: any developer, or the platform owner
+/environments/dev/      @Ksys-solution-arc/sudhan-devops @Yaathvik2020
 
-# prod releases: release managers only
-/environments/prod/     @Ksys-solution-arc/ksys-release-managers
+# prod releases: release manager only
+/environments/prod/     @Yaathvik2020
 
-# Changing who approves what: platform team
-/.github/CODEOWNERS     @Ksys-solution-arc/ksys-platform
+# Changing who approves what: platform owner
+/.github/CODEOWNERS     @Yaathvik2020
