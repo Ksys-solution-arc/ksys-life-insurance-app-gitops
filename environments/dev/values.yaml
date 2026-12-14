@@ -8,13 +8,11 @@
 image:
   # ECR is in the account that runs prod; dev pulls from it
   registry: REPLACE_ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com/ksys-life
-
 database:
   host: REPLACE_WITH_rds_address # terraform output rds_address (dev)
   passwordSecret: ksys-dev/app/db-password
   init:
     masterSecretArn: REPLACE_WITH_rds_master_secret_arn # terraform output rds_master_secret_arn (dev)
-
 services:
   customer-service:
     image:
@@ -30,7 +28,7 @@ services:
       tag: latest
   claims-service:
     image:
-      tag: latest
+      tag: 71f51f0
   notification-service:
     image:
       tag: latest
