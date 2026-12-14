@@ -7,13 +7,13 @@
 
 image:
   # ECR is in the account that runs prod; dev pulls from it
-  registry: REPLACE_ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com/ksys-life
+  registry: 214920156606.dkr.ecr.us-east-1.amazonaws.com/ksys-life
 
 database:
-  host: REPLACE_WITH_rds_address # terraform output rds_address (dev)
+  host: ksys-dev-postgres.c0xm4syq0ixx.us-east-1.rds.amazonaws.com # terraform output rds_address (dev)
   passwordSecret: ksys-dev/app/db-password
   init:
-    masterSecretArn: REPLACE_WITH_rds_master_secret_arn # terraform output rds_master_secret_arn (dev)
+    masterSecretArn: arn:aws:secretsmanager:us-east-1:214920156606:secret:rds!db-456cb1aa-d72c-41b7-b337-b699286de5b3-4Bixkp # terraform output rds_master_secret_arn (dev)
 
 services:
   customer-service:
