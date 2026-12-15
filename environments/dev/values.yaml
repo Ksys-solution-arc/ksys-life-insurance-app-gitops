@@ -34,4 +34,4 @@ services:
       tag: 71f51f0
   frontend:
     image:
-      tag: 71f51f0
+      tag: cd433fa
